@@ -159,11 +159,28 @@ func Comparison(c sim.Comparison) string {
 	}))
 
 	b.WriteString("\n")
-	summary := fmt.Sprintf("scheduled-yield saved %d more task(s) and +%.1f realised value within the same %s-token budget",
-		c.TasksSaved, c.ValueSaved, humanInt(c.Budget))
-	if c.TasksSaved > 0 || c.ValueSaved > 0 {
+	// The summary must read honestly for every sign of TasksSaved: the
+	// value-per-token greedy run can complete FEWER tasks than the naive
+	// declared-order run (one big high-value task blocks two smaller ones)
+	// while still recovering more value. The old unconditional sentence
+	// printed "saved -1 more task(s)" with a success check in that case.
+	var summary string
+	switch {
+	case c.TasksSaved > 0:
+		summary = fmt.Sprintf("scheduled-yield saved %d more task(s) and %+.1f realised value within the same %s-token budget",
+			c.TasksSaved, c.ValueSaved, humanInt(c.Budget))
 		b.WriteString(good.Render("✓ " + summary))
-	} else {
+	case c.TasksSaved == 0 && c.ValueSaved > 0:
+		summary = fmt.Sprintf("scheduled-yield completed the same tasks for %+.1f realised value within the same %s-token budget",
+			c.ValueSaved, humanInt(c.Budget))
+		b.WriteString(good.Render("✓ " + summary))
+	case c.TasksSaved < 0 && c.ValueSaved > 0:
+		summary = fmt.Sprintf("scheduled-yield completed %d fewer task(s) but recovered %+.1f realised value within the same %s-token budget",
+			-c.TasksSaved, c.ValueSaved, humanInt(c.Budget))
+		b.WriteString(subtle.Render(summary))
+	default:
+		summary = fmt.Sprintf("scheduled-yield did not beat the naive run within the same %s-token budget (tasks %+d, value %+.1f)",
+			humanInt(c.Budget), c.TasksSaved, c.ValueSaved)
 		b.WriteString(subtle.Render(summary))
 	}
 	b.WriteString("\n")

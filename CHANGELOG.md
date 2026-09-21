@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-09-22
+
+### Fixed
+
+- **The naive hard-truncation replay now counts the window it burns on the task it loses.**
+  `replayNaive` (internal/sim/replay.go) cut at the first task that did not fit and
+  recorded zero spend for the partial work, so a truncated naive run under-reported
+  what hard truncation costs — a 150+10-token tree on a 100-token budget printed
+  "tokens spent 0" although the whole window burns on the started-but-lost task. A
+  truncated naive run now reports `spent == budget`, matching the documented model
+  ("run in declared order until the budget is exhausted, then hard-cut everything
+  after"); a fully completing run still spends exactly the sum of its estimates.
+  The package's first unit tests (`internal/sim/replay_test.go`) pin both cases.
+
+- **The headline comparison summary no longer prints a check-marked negative.**
+  `Comparison()` (internal/report/render.go) rendered "✓ scheduled-yield saved
+  -1 more task(s) and +2.0 realised value" when the value-per-token greedy run
+  completed fewer tasks than the naive declared-order run but recovered more value
+  (one big high-value task blocks two smaller ones the naive run completed). The
+  summary now states the trade-off honestly ("completed 1 fewer task(s) but
+  recovered +2.0 realised value", no success check) and gives the no-improvement
+  case neutral wording; `internal/report/render_test.go` pins the win, trade-off,
+  and flat shapes.
+
+- **`--budget` validation is now strict and platform-independent.** `parseBudget`
+  (cmd/tokensched/main.go) converted the float64 product to int with no range
+  check, so `--budget 1e18m` (1e24) silently saturated to MaxInt64 on arm64 —
+  `run` accepted it as a legitimate budget — while the identical input errored on
+  amd64. And `plan --budget -5k` was silently accepted: `plan --json` exported
+  `"budget": -5000` while `run` rejected the same input. Non-finite and
+  out-of-int64-range products now fail with a clean "budget is out of range" error
+  before conversion, and `plan` rejects a non-positive explicit budget with the
+  same "--budget must be positive" message `run` uses
+  (`cmd/tokensched/main_test.go`).
+
 ## [0.8.0] - 2026-09-04
 
 ### Fixed

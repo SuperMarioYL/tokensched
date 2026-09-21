@@ -110,7 +110,15 @@ func replayNaive(leaves []*tasktree.Task, budgetTokens int) Outcome {
 			})
 			continue
 		}
-		// First failure hard-cuts the rest of the run.
+		// First failure hard-cuts the rest of the run. The agent starts this
+		// task and burns the rest of the window on work it never finishes, so
+		// the truncated run's honest spend is the whole budget (the documented
+		// model: run in declared order until the budget is exhausted, then
+		// hard-cut everything after). Only the first cut adds the burn — the
+		// later truncated tasks never start.
+		if !cut {
+			out.Spent += remaining
+		}
 		cut = true
 		out.Truncated++
 		out.Decisions = append(out.Decisions, budget.Decision{

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -48,13 +49,76 @@ func TestParseBudgetDecimalSuffixRound(t *testing.T) {
 }
 
 // TestParseBudgetErrors guards the error paths: empty, whitespace, and
-// non-numeric or unknown-suffix inputs must fail instead of being silently
+// nonnumeric or unknown-suffix inputs must fail instead of being silently
 // coerced into a budget.
 func TestParseBudgetErrors(t *testing.T) {
 	for _, in := range []string{"", "   ", "abc", "1.5x", "--", "x"} {
 		if _, err := parseBudget(in); err == nil {
 			t.Errorf("parseBudget(%q) want error, got nil", in)
 		}
+	}
+}
+
+// TestParseBudgetRejectsOutOfRange is the regression test for
+// fix-budget-input-validation: parseBudget converted the float64 product to
+// int with no range check, so an out-of-range input hit the
+// implementation-defined float64->int conversion — on arm64 `--budget 1e18m`
+// (1e24) silently saturated to MaxInt64 and run ACCEPTED it as a budget; on
+// amd64 the same conversion wraps to MinInt64 and the identical input errors.
+// Non-finite and out-of-range products must now fail with a clean error on
+// every platform.
+func TestParseBudgetRejectsOutOfRange(t *testing.T) {
+	for _, in := range []string{"1e18m", "-1e18m", "1e24", "9.3e18", "inf", "-inf", "nan"} {
+		got, err := parseBudget(in)
+		if err == nil {
+			t.Errorf("parseBudget(%q) = %d, want an out-of-range error", in, got)
+		}
+	}
+	// Boundary values that still fit in an int64 must keep parsing.
+	for _, c := range []struct {
+		in   string
+		want int
+	}{
+		{"9.2e18", 9_200_000_000_000_000_000},
+		{"-5k", -5_000}, // parse-level: negatives parse; commands reject them
+	} {
+		got, err := parseBudget(c.in)
+		if err != nil {
+			t.Errorf("parseBudget(%q) unexpected error: %v", c.in, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("parseBudget(%q) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}
+
+// TestPlanRejectsNonPositiveBudget is the second half of
+// fix-budget-input-validation: `plan` used to silently accept negative (or
+// zero) explicit budgets — plan --json exported "budget": -5000 while the
+// terminal report hid it — even though run rejects the same input with
+// "--budget must be positive". Both commands must now agree.
+func TestPlanRejectsNonPositiveBudget(t *testing.T) {
+	dir := t.TempDir()
+	treePath := filepath.Join(dir, "tree.yaml")
+	treeYAML := "root:\n  id: a\n  value: 1\n  tiers: [opus]\n  est_tokens: 10\n"
+	if err := os.WriteFile(treePath, []byte(treeYAML), 0o644); err != nil {
+		t.Fatalf("write tree: %v", err)
+	}
+	for _, in := range []string{"-5k", "0"} {
+		cmd := newRootCmd()
+		cmd.SetArgs([]string{"plan", treePath, "--budget", in})
+		cmd.SilenceErrors = true
+		if err := cmd.Execute(); err == nil {
+			t.Errorf("plan --budget %q should error, got nil", in)
+		}
+	}
+	// A valid budget still runs.
+	cmd := newRootCmd()
+	cmd.SetArgs([]string{"plan", treePath, "--budget", "200k"})
+	cmd.SilenceErrors = true
+	if err := cmd.Execute(); err != nil {
+		t.Errorf("plan --budget 200k should succeed, got %v", err)
 	}
 }
 

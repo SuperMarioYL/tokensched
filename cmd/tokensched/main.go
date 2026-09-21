@@ -24,7 +24,7 @@ import (
 // -ldflags "-X main.version=vX.Y.Z". The default tracks the VERSION file so a
 // source build (go build ./cmd/tokensched without ldflags) still reports the
 // shipped version; goreleaser overrides it at release time.
-var version = "v0.8.0"
+var version = "v0.9.0"
 
 func main() {
 	if err := newRootCmd().Execute(); err != nil {
@@ -62,6 +62,13 @@ func newPlanCmd() *cobra.Command {
 				budgetTokens, err = parseBudget(budgetStr)
 				if err != nil {
 					return err
+				}
+				// Same contract as run: an explicitly provided budget must be
+				// positive. Before v0.9.0 `plan --budget -5k` was silently
+				// accepted and plan --json exported the negative budget the
+				// terminal report hid.
+				if budgetTokens <= 0 {
+					return fmt.Errorf("--budget must be positive")
 				}
 			}
 			if asJSON {
@@ -184,5 +191,14 @@ func parseBudget(s string) (int, error) {
 	// just below the true value (e.g. 4.1 -> 4.0999999999999996), so a raw
 	// int(f * mult) truncates toward zero and silently under-counts the budget
 	// by one token for inputs like 4.1m/8.2m/32.3k.
-	return int(math.Round(f * mult)), nil
+	p := f * mult
+	// Reject non-finite and out-of-int64-range products before conversion:
+	// float64->int for out-of-range values is implementation-defined (arm64
+	// saturates to MaxInt64 and silently accepts a 1e24 budget; amd64 wraps to
+	// MinInt64), so the same input used to flip between "accepted as huge" and
+	// "rejected as negative" depending on the build machine's architecture.
+	if math.IsNaN(p) || math.IsInf(p, 0) || p >= math.MaxInt64 || p < math.MinInt64 {
+		return 0, fmt.Errorf("budget %q is out of range: want an integer or k/m-suffixed number up to about 9.2e18 (e.g. 200k)", s)
+	}
+	return int(math.Round(p)), nil
 }
