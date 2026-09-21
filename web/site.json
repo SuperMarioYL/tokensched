@@ -18,40 +18,40 @@
       "zh": "在任务树运行前分配 token 预算。"
     },
     "sub": {
-      "en": "TokenSched turns a declared task tree into a budget allocation and compares it with a naive highest-tier simulation.",
-      "zh": "TokenSched 将声明的任务树转换为预算分配，并与朴素最高档位模拟进行比较。"
+      "en": "TokenSched turns a declared task tree into a budget allocation, compares it with a naive hard-truncation run that counts the window it burns, and prints the trade-off honestly.",
+      "zh": "TokenSched 将声明的任务树转换为预算分配，与会把烧掉的窗口计入开销的朴素硬截断模拟相比较，并如实打印权衡结果。"
     },
     "href": "#quickstart"
   },
   "advantages": [
     {
       "title": {
-        "en": "Budget before execution",
-        "zh": "执行前预算"
+        "en": "Honest truncation accounting",
+        "zh": "截断开销如实入账"
       },
       "body": {
-        "en": "Inspect expected demand before any model call.",
-        "zh": "模型调用前即可检查预期需求。"
+        "en": "A hard-cut naive run spends its whole remaining window on the task it loses. The comparison now reports spent == budget for a truncated run instead of an under-count.",
+        "zh": "被硬截断的朴素执行会把整个剩余窗口烧在没跑完的任务上。对比表现在如实报告截断运行的 spent == budget，不再少报。"
       }
     },
     {
       "title": {
-        "en": "Explain tier choices",
-        "zh": "解释档位选择"
+        "en": "Summaries that state the trade-off",
+        "zh": "如实的对比摘要"
       },
       "body": {
-        "en": "Each task receives an explicit allocation action.",
-        "zh": "每个任务获得明确分配动作。"
+        "en": "When the scheduled plan completes fewer tasks but recovers more value, the report says exactly that - no success check on a negative count.",
+        "zh": "当调度方案完成任务更少但挽回更多价值时，报告会如实说明权衡——不会给负数打上成功对勾。"
       }
     },
     {
       "title": {
-        "en": "Export decisions",
-        "zh": "导出决策"
+        "en": "Strict budget input",
+        "zh": "严格的预算输入"
       },
       "body": {
-        "en": "JSON can feed an external orchestrator.",
-        "zh": "JSON 可供外部编排器使用。"
+        "en": "Out-of-range or non-positive --budget values fail fast on both plan and run, identically on every platform.",
+        "zh": "超出范围或非正的 --budget 在 plan 与 run 上都会当场报错，且行为与平台无关。"
       }
     }
   ],
@@ -70,7 +70,7 @@
         "label": "Recorded run",
         "body": "Deterministic allocation simulation of the shipped six-task YAML tree under a 200000-token budget. Token and value results use declared estimates, not model execution or measured savings.",
         "command": "python3 examples/presentation-demo.py",
-        "output": "{\n  \"budget\": 200000,\n  \"overrun_tokens\": 87000,\n  \"naive\": {\n    \"strategy\": \"hard-truncation\",\n    \"spent_tokens\": 180000,\n    \"value\": 240,\n    \"completed\": 3,\n    \"truncated\": 3,\n    \"decisions\": [\n      {\n        \"task_id\": \"design-oauth-flow\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 70000,\n        \"value\": 95,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"implement-token-exchange\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 60000,\n        \"value\": 90,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"write-integration-tests\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 50000,\n        \"value\": 55,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"refactor-config-loader\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      },\n      {\n        \"task_id\": \"update-changelog\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      },\n      {\n        \"task_id\": \"tidy-import-ordering\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      }\n    ]\n  },\n  \"scheduled\": {\n    \"strategy\": \"scheduled\",\n    \"spent_tokens\": 197500,\n    \"value\": 258.45000000000005,\n    \"completed\": 6,\n    \"truncated\": 0,\n    \"decisions\": [\n      {\n        \"task_id\": \"design-oauth-flow\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 70000,\n        \"value\": 95,\n        \"reason\": \"fits on opus at 70000 tok (v/tok=0.00136); kept\"\n      },\n      {\n        \"task_id\": \"implement-token-exchange\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 60000,\n        \"value\": 90,\n        \"reason\": \"fits on opus at 60000 tok (v/tok=0.00150); kept\"\n      },\n      {\n        \"task_id\": \"write-integration-tests\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 50000,\n        \"value\": 55,\n        \"reason\": \"fits on opus at 50000 tok (v/tok=0.00110); kept\"\n      },\n      {\n        \"task_id\": \"refactor-config-loader\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 7000,\n        \"value\": 13.5,\n        \"reason\": \"won't fit on sonnet (22000>20000 rem); down-tiered to haiku at 7000 tok\"\n      },\n      {\n        \"task_id\": \"update-changelog\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 5000,\n        \"value\": 3.6,\n        \"reason\": \"won't fit on opus (40000>13000 rem); down-tiered to haiku at 5000 tok\"\n      },\n      {\n        \"task_id\": \"tidy-import-ordering\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 5500,\n        \"value\": 1.35,\n        \"reason\": \"won't fit on opus (45000>8000 rem); down-tiered to haiku at 5500 tok\"\n      }\n    ]\n  },\n  \"tasks_saved\": 3\n}",
+        "output": "{\n  \"budget\": 200000,\n  \"overrun_tokens\": 87000,\n  \"naive\": {\n    \"strategy\": \"hard-truncation\",\n    \"spent_tokens\": 200000,\n    \"value\": 240,\n    \"completed\": 3,\n    \"truncated\": 3,\n    \"decisions\": [\n      {\n        \"task_id\": \"design-oauth-flow\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 70000,\n        \"value\": 95,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"implement-token-exchange\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 60000,\n        \"value\": 90,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"write-integration-tests\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 50000,\n        \"value\": 55,\n        \"reason\": \"ran on opus in declared order (no scheduling)\"\n      },\n      {\n        \"task_id\": \"refactor-config-loader\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      },\n      {\n        \"task_id\": \"update-changelog\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      },\n      {\n        \"task_id\": \"tidy-import-ordering\",\n        \"action\": \"preempt\",\n        \"tier\": \"\",\n        \"budget_tokens\": 0,\n        \"value\": 0,\n        \"reason\": \"hard-truncated: budget exhausted before this task\"\n      }\n    ]\n  },\n  \"scheduled\": {\n    \"strategy\": \"scheduled\",\n    \"spent_tokens\": 197500,\n    \"value\": 258.45000000000005,\n    \"completed\": 6,\n    \"truncated\": 0,\n    \"decisions\": [\n      {\n        \"task_id\": \"design-oauth-flow\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 70000,\n        \"value\": 95,\n        \"reason\": \"fits on opus at 70000 tok (v/tok=0.00136); kept\"\n      },\n      {\n        \"task_id\": \"implement-token-exchange\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 60000,\n        \"value\": 90,\n        \"reason\": \"fits on opus at 60000 tok (v/tok=0.00150); kept\"\n      },\n      {\n        \"task_id\": \"write-integration-tests\",\n        \"action\": \"keep\",\n        \"tier\": \"opus\",\n        \"budget_tokens\": 50000,\n        \"value\": 55,\n        \"reason\": \"fits on opus at 50000 tok (v/tok=0.00110); kept\"\n      },\n      {\n        \"task_id\": \"refactor-config-loader\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 7000,\n        \"value\": 13.5,\n        \"reason\": \"won't fit on sonnet (22000>20000 rem); down-tiered to haiku at 7000 tok\"\n      },\n      {\n        \"task_id\": \"update-changelog\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 5000,\n        \"value\": 3.6,\n        \"reason\": \"won't fit on opus (40000>13000 rem); down-tiered to haiku at 5000 tok\"\n      },\n      {\n        \"task_id\": \"tidy-import-ordering\",\n        \"action\": \"down-tier\",\n        \"tier\": \"haiku\",\n        \"budget_tokens\": 5500,\n        \"value\": 1.35,\n        \"reason\": \"won't fit on opus (45000>8000 rem); down-tiered to haiku at 5500 tok\"\n      }\n    ]\n  },\n  \"tasks_saved\": 3\n}",
         "image": "/assets/presentation/demo-0-light.svg",
         "imageDark": "/assets/presentation/demo-0-dark.svg"
       }
@@ -104,8 +104,8 @@
   },
   "limitations": [
     {
-      "en": "run is a deterministic simulation, not a model execution loop. Counts and value scores derive from declared estimates and coefficients.",
-      "zh": "run 是确定性模拟，不是模型执行循环。数量与价值分数来自声明估计和系数。"
+      "en": "run is a deterministic simulation, not a model execution loop. Counts and value scores derive from declared estimates and coefficients; the naive run models a hard cut that burns the remaining window.",
+      "zh": "run 是确定性模拟，不是模型执行循环。数量与价值分数来自声明估计和系数；朴素执行按「烧掉剩余窗口的硬截断」建模。"
     },
     {
       "en": "The CLI does not control an account’s usage windows or prevent an external harness from spending more than planned.",
@@ -207,8 +207,8 @@
           "zh": "配置"
         },
         "body": {
-          "en": "run requires a positive --budget. --policy reads preemption.prefer_downtier and preemption.preempt_below_value. Tier cost and capability coefficients in the implementation scale estimates; validate those assumptions for your workload before using the plan.",
-          "zh": "run 要求正值 --budget。--policy 读取 preemption.prefer_downtier 与 preemption.preempt_below_value。实现中的档位成本与能力系数缩放估计值；采用计划前应针对自己的负载验证假设。"
+          "en": "run requires a positive --budget; an explicit budget beyond the int64 range or <= 0 fails fast on both plan and run. --policy reads preemption.prefer_downtier and preemption.preempt_below_value. Tier cost and capability coefficients in the implementation scale estimates; validate those assumptions for your workload before using the plan.",
+          "zh": "run 要求正值 --budget；超出 int64 范围或非正的显式预算在 plan 与 run 上都会当场报错。--policy 读取 preemption.prefer_downtier 与 preemption.preempt_below_value。实现中的档位成本与能力系数缩放估计值；采用计划前应针对自己的负载验证假设。"
         }
       },
       {
