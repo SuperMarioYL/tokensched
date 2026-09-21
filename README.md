@@ -72,7 +72,7 @@ The output reports simulated allocation decisions and estimated token totals und
   "overrun_tokens": 87000,
   "naive": {
     "strategy": "hard-truncation",
-    "spent_tokens": 180000,
+    "spent_tokens": 200000,
     "value": 240,
     "completed": 3,
     "truncated": 3,
