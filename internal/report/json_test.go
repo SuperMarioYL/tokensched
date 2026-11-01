@@ -2,6 +2,7 @@ package report
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/SuperMarioYL/tokensched/internal/sim"
@@ -184,6 +185,37 @@ func TestRunJSONOverrunPositiveHeadroomZero(t *testing.T) {
 	}
 	if doc.Headroom != 0 {
 		t.Fatalf("headroom = %d, want 0", doc.Headroom)
+	}
+}
+
+// TestTreeJSONHugeDemandStaysPositive is the report half of
+// fix-naive-demand-overflow: two leaves quoting math.MaxInt wrapped the naive
+// demand negative, so plan --json reported a demand that "fits" a tiny budget.
+func TestTreeJSONHugeDemandStaysPositive(t *testing.T) {
+	root := tree(
+		leaf("a", 10, map[tier.Tier]int{tier.Opus: math.MaxInt, tier.Sonnet: 0, tier.Haiku: 0}),
+		leaf("b", 9, map[tier.Tier]int{tier.Opus: math.MaxInt, tier.Sonnet: 0, tier.Haiku: 0}),
+	)
+	s, err := TreeJSON(root, 100_000)
+	if err != nil {
+		t.Fatalf("TreeJSON: %v", err)
+	}
+	var doc struct {
+		NaiveDemand int `json:"naive_demand_tokens"`
+		Overrun     int `json:"overrun_tokens"`
+		Headroom    int `json:"headroom_tokens"`
+	}
+	if err := json.Unmarshal([]byte(s), &doc); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, s)
+	}
+	if doc.NaiveDemand <= 0 {
+		t.Fatalf("naive demand = %d, want a positive (saturated) value", doc.NaiveDemand)
+	}
+	if doc.Overrun <= 0 {
+		t.Fatalf("overrun = %d, want positive for a tree demanding ~2*MaxInt tokens", doc.Overrun)
+	}
+	if doc.Headroom != 0 {
+		t.Fatalf("headroom = %d, want 0 for an over-budget tree", doc.Headroom)
 	}
 }
 

@@ -127,16 +127,15 @@ func TreeJSON(root *tasktree.Task, budgetTokens int) (string, error) {
 	}
 	for _, l := range leaves {
 		top := l.HighestTier()
-		est := l.EstAt(top)
-		out.NaiveDemand += est
 		out.Leaves = append(out.Leaves, jsonLeaf{
 			ID:      l.ID,
 			Value:   l.Value,
 			Tiers:   tierStrings(l.Tiers),
 			TopTier: top.String(),
-			InitTok: est,
+			InitTok: l.EstAt(top),
 		})
 	}
+	out.NaiveDemand = budget.NaiveDemand(root)
 	if budgetTokens > 0 {
 		out.Overrun = max(0, out.NaiveDemand-budgetTokens)
 		out.Headroom = max(0, budgetTokens-out.NaiveDemand)

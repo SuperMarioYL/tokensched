@@ -48,6 +48,43 @@ func TestNaiveTruncationBurnsRemainingWindow(t *testing.T) {
 	}
 }
 
+// TestNaiveReasonNamesActualTier is the regression test for
+// fix-decision-reasons-truth: replayNaive hardcoded the reason "ran on opus in
+// declared order (no scheduling)" while the decision's Tier is the leaf's
+// highest eligible tier. A task that can only run on sonnet or haiku was
+// therefore reported as having run on opus — a tier it is not even eligible
+// for — on the documented machine-readable surface.
+func TestNaiveReasonNamesActualTier(t *testing.T) {
+	haikuOnly := &tasktree.Task{
+		ID:        "summarize-thread",
+		Value:     40,
+		Tiers:     []tier.Tier{tier.Haiku},
+		EstTokens: map[tier.Tier]int{tier.Haiku: 5000},
+	}
+	sonnetTop := &tasktree.Task{
+		ID:        "review-diff",
+		Value:     60,
+		Tiers:     []tier.Tier{tier.Sonnet, tier.Haiku},
+		EstTokens: map[tier.Tier]int{tier.Sonnet: 20000, tier.Haiku: 6000},
+	}
+	root := &tasktree.Task{
+		ID:       "(root)",
+		Tiers:    []tier.Tier{tier.Opus},
+		Children: []*tasktree.Task{haikuOnly, sonnetTop},
+	}
+
+	cmp := ReplayWithOpts(root, 100_000, nil)
+	if len(cmp.Naive.Decisions) != 2 {
+		t.Fatalf("expected 2 naive decisions, got %d", len(cmp.Naive.Decisions))
+	}
+	for _, d := range cmp.Naive.Decisions {
+		want := "ran on " + d.Tier.String() + " in declared order (no scheduling)"
+		if d.Reason != want {
+			t.Errorf("naive decision %q (tier %s): reason = %q, want %q", d.TaskID, d.Tier, d.Reason, want)
+		}
+	}
+}
+
 // TestNaiveFullRunSpendsOnlyEstimates guards the flip side: when every task
 // fits, the naive run spends exactly the sum of the estimates and no window
 // burn is fabricated.

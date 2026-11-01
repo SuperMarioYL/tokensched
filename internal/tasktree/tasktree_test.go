@@ -114,6 +114,33 @@ root:
 	}
 }
 
+// TestParseRejectsNonFiniteValue is the regression test for
+// fix-non-finite-numeric-inputs: Validate only checked `value < 0`, so the
+// legal YAML scalars .nan and .inf passed validation. A NaN value made the
+// terminal report print NaN and run --json exit 1 with the raw encoder error
+// "json: unsupported value: NaN"; +Inf also ranked the task first.
+func TestParseRejectsNonFiniteValue(t *testing.T) {
+	for _, v := range []string{".nan", ".inf"} {
+		wantParseErr(t, `
+root:
+  id: nonfinite
+  value: `+v+`
+  tiers: [opus]
+  est_tokens: 5000
+`, "value must be finite")
+	}
+	// A normal finite value still parses.
+	if got := mustParse(t, `
+root:
+  id: finite
+  value: 1.5
+  tiers: [opus]
+  est_tokens: 5000
+`).Value; got != 1.5 {
+		t.Fatalf("finite value = %g, want 1.5", got)
+	}
+}
+
 // TestParseEstTokensMapInferredHaikuRounds locks in the same math.Round fix on
 // the inferEstimate path (the fill loop that derives a tier missing from the
 // est_tokens map from the nearest higher tier). With opus quoted at 33333 and

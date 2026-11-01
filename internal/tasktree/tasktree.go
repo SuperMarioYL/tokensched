@@ -261,6 +261,13 @@ func Validate(root *Task) error {
 	seen := map[string]bool{}
 	var walk func(t *Task) error
 	walk = func(t *Task) error {
+		// Reject non-finite values before the sign check: NaN compares false
+		// against everything (so it slipped past `value < 0`), and .inf/.nan
+		// are legal YAML scalars. Either one poisons the value-per-token
+		// ranking and makes --json fail with a raw encoder error.
+		if math.IsNaN(t.Value) || math.IsInf(t.Value, 0) {
+			return fmt.Errorf("task %q: value must be finite (got %g)", t.ID, t.Value)
+		}
 		if t.Value < 0 {
 			return fmt.Errorf("task %q: value must be >= 0 (got %g)", t.ID, t.Value)
 		}

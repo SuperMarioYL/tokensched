@@ -75,6 +75,24 @@ func TestParse_MalformedErrors(t *testing.T) {
 	}
 }
 
+// TestParse_RejectsNonFiniteThreshold is the policy half of
+// fix-non-finite-numeric-inputs: Parse only rejected v < 0, so .nan and .inf
+// passed. A NaN threshold silently disabled the floor (Hook() tests `> 0`)
+// while the --json surface failed with a raw "json: unsupported value: NaN";
+// +Inf preempted every task and broke --json with "+Inf".
+func TestParse_RejectsNonFiniteThreshold(t *testing.T) {
+	for _, y := range []string{
+		`preemption: {preempt_below_value: .nan}`,
+		`preemption: {preempt_below_value: .inf}`,
+	} {
+		if _, err := Parse([]byte(y)); err == nil {
+			t.Errorf("Parse(%q) = nil error, want a non-finite rejection", y)
+		} else if !strings.Contains(err.Error(), "must be finite") {
+			t.Errorf("Parse(%q) err = %q, want it to mention 'must be finite'", y, err)
+		}
+	}
+}
+
 func TestHook_PreemptsBelowThresholdKeepsAtOrAbove(t *testing.T) {
 	p := mustParse(t, `preemption: {preempt_below_value: 10}`)
 	h := p.Hook()

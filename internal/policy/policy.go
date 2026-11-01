@@ -13,6 +13,7 @@ package policy
 
 import (
 	"fmt"
+	"math"
 	"os"
 
 	"github.com/SuperMarioYL/tokensched/internal/budget"
@@ -80,6 +81,12 @@ func Parse(data []byte) (Policy, error) {
 	}
 	if doc.Preemption.PreemptBelowValue != nil {
 		v := *doc.Preemption.PreemptBelowValue
+		// Reject non-finite thresholds first: NaN compares false against every
+		// bound, so it bypassed the `v < 0` check and silently disabled the
+		// floor (Hook tests `> 0`) while --json failed to encode it.
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return Policy{}, fmt.Errorf("preemption.preempt_below_value must be finite (got %g)", v)
+		}
 		if v < 0 {
 			return Policy{}, fmt.Errorf("preemption.preempt_below_value must be >= 0 (got %g)", v)
 		}

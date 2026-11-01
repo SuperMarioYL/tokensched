@@ -1,10 +1,12 @@
 package report
 
 import (
+	"math"
 	"strings"
 	"testing"
 
 	"github.com/SuperMarioYL/tokensched/internal/sim"
+	"github.com/SuperMarioYL/tokensched/internal/tier"
 )
 
 // comparisonWith builds a Comparison with the given naive/scheduled completion
@@ -64,6 +66,52 @@ func TestComparisonSummaryWinKeepsWording(t *testing.T) {
 	out := Comparison(c)
 	if !strings.Contains(out, "✓ scheduled-yield saved 2 more task(s) and +248.4 realised value") {
 		t.Errorf("win summary missing or reworded:\n%s", out)
+	}
+}
+
+// TestTreeReportHugeDemandStaysPositive is the terminal half of
+// fix-naive-demand-overflow: Tree summed the top-tier estimates locally, so the
+// same two-MaxInt tree printed a negative demand and claimed it fit the budget.
+func TestTreeReportHugeDemandStaysPositive(t *testing.T) {
+	root := tree(
+		leaf("a", 10, map[tier.Tier]int{tier.Opus: math.MaxInt, tier.Sonnet: 0, tier.Haiku: 0}),
+		leaf("b", 9, map[tier.Tier]int{tier.Opus: math.MaxInt, tier.Sonnet: 0, tier.Haiku: 0}),
+	)
+	out := Tree(root, 100_000)
+	if strings.Contains(out, "demand = -") {
+		t.Fatalf("tree report shows a negative naive demand:\n%s", out)
+	}
+	if strings.Contains(out, "fits budget") {
+		t.Fatalf("tree report claims a ~2*MaxInt demand fits a 100k budget:\n%s", out)
+	}
+	if !strings.Contains(out, "overruns budget") {
+		t.Fatalf("tree report should state the overrun:\n%s", out)
+	}
+}
+
+// TestHumanIntExactCounts is the regression test for
+// quality-token-count-display: humanInt rounded any value >= 10000 to one
+// decimal k (10050 -> "10.1k", 197550 -> "197.6k") and never used the m suffix
+// the CLI accepts (--budget 1m printed "1000k"). A printed token count is the
+// number the operator compares against the plan, so it must be exact.
+func TestHumanIntExactCounts(t *testing.T) {
+	cases := []struct {
+		in   int
+		want string
+	}{
+		{1_000_000, "1m"},
+		{2_000_000, "2m"},
+		{200_000, "200k"},
+		{1_234_000, "1234k"},
+		{197_500, "197500"},
+		{10_050, "10050"},
+		{999, "999"},
+		{0, "0"},
+	}
+	for _, c := range cases {
+		if got := humanInt(c.in); got != c.want {
+			t.Errorf("humanInt(%d) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 

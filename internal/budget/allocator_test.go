@@ -1,6 +1,8 @@
 package budget
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/SuperMarioYL/tokensched/internal/tasktree"
@@ -164,6 +166,48 @@ func TestZeroCostFreeValueNotStarved(t *testing.T) {
 	ds := NewGreedyAllocator(nil).Allocate(root, 80_000)
 	if d := decisionFor(ds, "free"); d.Action == Preempt {
 		t.Fatalf("zero-cost free-value task must never be preempted, got %s", d.Action)
+	}
+}
+
+// TestZeroValueZeroCostReasonNotInfinite is the second half of
+// fix-decision-reasons-truth: vptStr returned "inf" for every task with an
+// estimate <= 0, but the ordering rule gives a zero-value, zero-cost task vpt 0
+// and ranks it last. Its own reason therefore contradicted its ranking and its
+// declared value.
+func TestZeroValueZeroCostReasonNotInfinite(t *testing.T) {
+	root := tree(
+		leaf("free-worthless", 0, allTiers(), map[tier.Tier]int{tier.Opus: 0, tier.Sonnet: 0, tier.Haiku: 0}),
+		leaf("paid", 10, allTiers(), map[tier.Tier]int{tier.Opus: 10_000, tier.Sonnet: 4_000, tier.Haiku: 1_200}),
+	)
+	ds := NewGreedyAllocator(nil).Allocate(root, 100_000)
+
+	free := decisionFor(ds, "free-worthless")
+	if free.Action != Keep {
+		t.Fatalf("zero-cost task should be kept, got %s", free.Action)
+	}
+	if strings.Contains(free.Reason, "inf") {
+		t.Errorf("zero-value zero-cost reason still claims infinite value-per-token: %q", free.Reason)
+	}
+	if !strings.Contains(free.Reason, "v/tok=0") {
+		t.Errorf("zero-value zero-cost reason should report v/tok=0, got %q", free.Reason)
+	}
+	// The paid task must still rank ahead of the worthless free task.
+	if ds[0].TaskID != "paid" {
+		t.Errorf("paid task should rank first (v/tok 0.001 > 0), got %q first", ds[0].TaskID)
+	}
+}
+
+// TestPredictOverrunSaturates instead of wrapping is the regression test for
+// fix-naive-demand-overflow: the naive all-top-tier demand was a plain int sum,
+// so two leaves quoting math.MaxInt wrapped the total negative and the plan
+// reported that a huge tree "fits" the budget.
+func TestPredictOverrunSaturates(t *testing.T) {
+	root := tree(
+		leaf("a", 10, []tier.Tier{tier.Opus}, map[tier.Tier]int{tier.Opus: math.MaxInt}),
+		leaf("b", 9, []tier.Tier{tier.Opus}, map[tier.Tier]int{tier.Opus: math.MaxInt}),
+	)
+	if got := PredictOverrun(root, 100_000); got <= 0 {
+		t.Fatalf("PredictOverrun = %d, want a positive (saturated) overrun for a tree demanding ~2*MaxInt tokens", got)
 	}
 }
 

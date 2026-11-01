@@ -5,6 +5,59 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-11-02
+
+### Fixed
+
+- **Hard-truncation reasons name the tier the task actually ran on.** `replayNaive`
+  (internal/sim/replay.go:109) hardcoded the reason `"ran on opus in declared order
+  (no scheduling)"` while the same decision carried the leaf's real top tier, so a
+  task eligible only for Sonnet or Haiku was reported as having run on Opus on the
+  `run --json` surface. A tree with a Haiku-only leaf and a Sonnet-top leaf now
+  reports `"ran on haiku ..."` / `"ran on sonnet ..."`
+  (`internal/sim/replay_test.go`).
+
+- **A zero-value, zero-cost task no longer claims infinite value-per-token.**
+  `vptStr` (internal/budget/allocator.go) returned `"inf"` for every estimate <= 0,
+  but the admission ranking gives a zero-value zero-cost task v/tok 0 and places it
+  last, so its own reason contradicted its own ranking. The reason now reports
+  `v/tok=0` for that case and keeps `inf` only for positive-value free work
+  (`internal/budget/allocator_test.go`).
+
+- **Non-finite `value` and `preempt_below_value` inputs are rejected at parse time.**
+  `Validate` (internal/tasktree/tasktree.go) and `policy.Parse`
+  (internal/policy/policy.go) only compared against zero, so the legal YAML scalars
+  `.nan` and `.inf` passed. A NaN task value made the terminal report print `NaN`
+  (and `+NaN` in the summary) while `run --json` exited 1 with the raw encoder error
+  `json: unsupported value: NaN`; `+Inf` also ranked the task ahead of every
+  finite-cost task. A NaN threshold silently disabled the value floor on the
+  terminal path (because `Hook()` tests `> 0`) while `--json` failed to encode it.
+  Both now fail with `value must be finite` / `preempt_below_value must be finite`
+  on every surface (`internal/tasktree/tasktree_test.go`,
+  `internal/policy/policy_test.go`).
+
+- **Naive all-top-tier demand can no longer overflow to a negative number.**
+  The demand rule was duplicated as a plain `int` sum in `budget.PredictOverrun`,
+  `report.Tree` and `report.TreeJSON`; two leaves quoting `est_tokens:
+  9223372036854775807` wrapped the total to `-2`, so `plan --budget 100k` printed
+  `naive all-top-tier demand = -2 tokens (fits budget, headroom 100.0k)` and `run`
+  reported `overrun_tokens: 0` for a tree demanding ~1.8e19 tokens. A single
+  overflow-safe `budget.NaiveDemand` (saturating at `math.MaxInt`) now owns the rule
+  and all three surfaces call it (`internal/budget/allocator_test.go`,
+  `internal/report/json_test.go`, `internal/report/render_test.go`).
+
+### Changed
+
+- **Printed token counts are exact, and whole millions use the `m` suffix.**
+  `humanInt` (internal/report/render.go) rounded every value >= 10000 to one
+  decimal `k` (`--budget 10050` printed `10.1k`, `197550` printed `197.6k`) and never
+  used the `m` suffix `parseBudget` accepts (`--budget 1m` printed `1000k`). It now
+  abbreviates only exact thousands (`200k`) and exact millions (`1m`) and prints any
+  other count exactly, so the report never shows a different number from the one
+  declared or spent (`internal/report/render_test.go`). The committed demo JSON is
+  byte-identical: the shipped example has no zero-cost leaves and its naive keeps
+  all run on Opus.
+
 ## [0.9.0] - 2026-09-22
 
 ### Fixed

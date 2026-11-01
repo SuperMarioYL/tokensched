@@ -11,6 +11,8 @@
 package sim
 
 import (
+	"fmt"
+
 	"github.com/SuperMarioYL/tokensched/internal/budget"
 	"github.com/SuperMarioYL/tokensched/internal/schedule"
 	"github.com/SuperMarioYL/tokensched/internal/tasktree"
@@ -106,7 +108,7 @@ func replayNaive(leaves []*tasktree.Task, budgetTokens int) Outcome {
 				Tier:   top,
 				Budget: est,
 				Value:  t.ValueAt(top),
-				Reason: "ran on opus in declared order (no scheduling)",
+				Reason: fmt.Sprintf("ran on %s in declared order (no scheduling)", top),
 			})
 			continue
 		}

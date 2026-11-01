@@ -306,7 +306,13 @@ func cheapestEligible(t *tasktree.Task) tier.Tier {
 func vptStr(t *tasktree.Task, tr tier.Tier) string {
 	est := t.EstAt(tr)
 	if est <= 0 {
-		return "inf"
+		// Mirror the admission ranking: only a positive-value zero-cost task is
+		// free value with unbounded v/tok. A zero-value zero-cost task ranks at
+		// v/tok 0, so reporting "inf" for it would contradict its own placement.
+		if t.ValueAt(tr) > 0 {
+			return "inf"
+		}
+		return "0"
 	}
 	return fmt.Sprintf("%.5f", t.ValueAt(tr)/float64(est))
 }
@@ -338,13 +344,32 @@ func Summarize(ds []Decision) Totals {
 	return t
 }
 
+// NaiveDemand reports the token demand of running every leaf on its highest
+// tier: the sum every overrun/headroom figure is derived from. The addition
+// saturates at math.MaxInt instead of wrapping, so a tree quoting extreme
+// estimates can never produce a negative demand that falsely "fits".
+func NaiveDemand(root *tasktree.Task) int {
+	want := 0
+	for _, t := range tasktree.Leaves(root) {
+		want = saturatingAdd(want, t.EstAt(t.HighestTier()))
+	}
+	return want
+}
+
+func saturatingAdd(a, b int) int {
+	switch {
+	case b > 0 && a > math.MaxInt-b:
+		return math.MaxInt
+	case b < 0 && a < math.MinInt-b:
+		return math.MinInt
+	default:
+		return a + b
+	}
+}
+
 // PredictOverrun reports the deficit (tokens) between running every leaf on its
 // highest tier and the available budget. A positive value means the naive
 // all-Opus plan overruns the budget by that many tokens.
 func PredictOverrun(root *tasktree.Task, budget int) int {
-	want := 0
-	for _, t := range tasktree.Leaves(root) {
-		want += t.EstAt(t.HighestTier())
-	}
-	return want - budget
+	return NaiveDemand(root) - budget
 }

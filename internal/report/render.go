@@ -77,10 +77,7 @@ func Tree(root *tasktree.Task, budgetTokens int) string {
 
 	// Per-node initial budget summary.
 	leaves := tasktree.Leaves(root)
-	want := 0
-	for _, l := range leaves {
-		want += l.EstAt(l.HighestTier())
-	}
+	want := budget.NaiveDemand(root)
 	b.WriteString("\n")
 	b.WriteString(subtle.Render(fmt.Sprintf("%d leaf tasks · naive all-top-tier demand = %s tokens",
 		len(leaves), humanInt(want))))
@@ -253,13 +250,17 @@ func truncate(s string, n int) string {
 	return s[:n-1] + "…"
 }
 
-// humanInt renders large token counts compactly (e.g. 200000 -> 200k).
+// humanInt renders large token counts compactly (e.g. 200000 -> 200k,
+// 1000000 -> 1m). It abbreviates only exact multiples so the printed count is
+// always the real count: the previous "%.1fk" branch printed 10050 as "10.1k"
+// and 197550 as "197.6k", and never used the m suffix parseBudget accepts.
 func humanInt(n int) string {
-	if n >= 1000 && n%1000 == 0 {
+	switch {
+	case n >= 1_000_000 && n%1_000_000 == 0:
+		return fmt.Sprintf("%dm", n/1_000_000)
+	case n >= 1000 && n%1000 == 0:
 		return fmt.Sprintf("%dk", n/1000)
+	default:
+		return fmt.Sprintf("%d", n)
 	}
-	if n >= 10000 {
-		return fmt.Sprintf("%.1fk", float64(n)/1000)
-	}
-	return fmt.Sprintf("%d", n)
 }
