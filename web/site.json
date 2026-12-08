@@ -46,12 +46,12 @@
     },
     {
       "title": {
-        "en": "Strict budget input",
-        "zh": "严格的预算输入"
+        "en": "Strict input, loud failures",
+        "zh": "严格输入，失败即报错"
       },
       "body": {
-        "en": "Out-of-range or non-positive --budget values fail fast on both plan and run, identically on every platform.",
-        "zh": "超出范围或非正的 --budget 在 plan 与 run 上都会当场报错，且行为与平台无关。"
+        "en": "Out-of-range or non-positive --budget fails fast on both plan and run. Task trees and policy files reject unknown keys, a root:/tasks: conflict, duplicate tier names, and any strategy other than value-per-token - no silent zero-cost task or disabled value floor.",
+        "zh": "超出范围或非正的 --budget 在 plan 与 run 上都会当场报错。任务树与策略文件会拒绝未知键、root:/tasks: 冲突、重复的档位名，以及 value-per-token 之外的策略——不会再出现静默的零成本任务或被悄悄关掉的阈值。"
       }
     }
   ],
@@ -207,8 +207,8 @@
           "zh": "配置"
         },
         "body": {
-          "en": "run requires a positive --budget; an explicit budget beyond the int64 range or <= 0 fails fast on both plan and run. --policy reads preemption.prefer_downtier and preemption.preempt_below_value. Tier cost and capability coefficients in the implementation scale estimates; validate those assumptions for your workload before using the plan.",
-          "zh": "run 要求正值 --budget；超出 int64 范围或非正的显式预算在 plan 与 run 上都会当场报错。--policy 读取 preemption.prefer_downtier 与 preemption.preempt_below_value。实现中的档位成本与能力系数缩放估计值；采用计划前应针对自己的负载验证假设。"
+          "en": "run requires a positive --budget; an explicit budget beyond the int64 range or <= 0 fails fast on both plan and run. Task trees reject unknown keys, a root:/tasks: conflict, and duplicate tier names. --policy reads preemption.prefer_downtier and preemption.preempt_below_value; an unknown key or a strategy other than value-per-token is a parse error. Tier cost and capability coefficients in the implementation scale estimates; validate those assumptions for your workload before using the plan.",
+          "zh": "run 要求正值 --budget；超出 int64 范围或非正的显式预算在 plan 与 run 上都会当场报错。任务树会拒绝未知键、root:/tasks: 冲突与重复的档位名。--policy 读取 preemption.prefer_downtier 与 preemption.preempt_below_value；未知键或 value-per-token 之外的策略都是解析错误。实现中的档位成本与能力系数缩放估计值；采用计划前应针对自己的负载验证假设。"
         }
       },
       {
