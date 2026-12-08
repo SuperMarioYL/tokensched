@@ -20,6 +20,6 @@ Sleep 2.5s
 Type "# 2) Schedule it — down-tier + preempt to fit the window"
 Enter
 Sleep 600ms
-Type "tokensched schedule examples/overrun-tasktree.yaml --budget 200k"
+Type "tokensched run examples/overrun-tasktree.yaml --budget 200k"
 Enter
 Sleep 3s

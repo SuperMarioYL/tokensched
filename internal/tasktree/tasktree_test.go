@@ -164,3 +164,81 @@ root:
 		t.Fatalf("EstAt(haiku) = %d, want 4000 (math.Round of 3999.9 via sonnet)", got)
 	}
 }
+
+// TestParseRejectsUnknownField is the regression test for
+// fix-tasktree-decode-fails-open: Parse decoded with a plain yaml.Unmarshal, so
+// any key the yamlTask struct did not model was silently dropped. A leaf that
+// spelled its cost `est_token: 50000` (missing "s") therefore parsed as a
+// zero-cost task and `run` reported it as free value ("fits on opus at 0 tok
+// (v/tok=inf); kept") with a confident value and no spend. Unknown keys must be
+// an input error.
+func TestParseRejectsUnknownField(t *testing.T) {
+	wantParseErr(t, `
+root:
+  id: typo
+  value: 90
+  tiers: [opus]
+  est_token: 50000
+`, "est_token")
+
+	// A correctly spelled tree still parses.
+	if got := mustParse(t, `
+root:
+  id: spelled-right
+  value: 90
+  tiers: [opus]
+  est_tokens: 50000
+`).EstAt(tier.Opus); got != 50000 {
+		t.Fatalf("EstAt(opus) = %d, want 50000", got)
+	}
+}
+
+// TestParseRejectsRootAndTasksConflict is the second half of
+// fix-tasktree-decode-fails-open: the root/tasks switch preferred `root:` and
+// silently dropped the whole `tasks:` forest when a file declared both. A
+// contradictory tree must be an error, not a partial plan reported as the whole
+// answer.
+func TestParseRejectsRootAndTasksConflict(t *testing.T) {
+	wantParseErr(t, `
+root:
+  id: only-root
+  value: 1
+  tiers: [opus]
+  est_tokens: 10
+tasks:
+  - id: orphan
+    value: 2
+    tiers: [opus]
+    est_tokens: 20
+`, "ambiguous tree")
+}
+
+// TestParseRejectsCaseDuplicateTierKeys is the regression test for
+// fix-duplicate-tier-keys-nondeterministic: tier.Parse lowercases tier names, so
+// `opus` and `OPUS` in one est_tokens map resolved to the same tier and
+// overwrote each other in raw-map iteration order — the same file printed
+// "naive all-top-tier demand = 900" or "= 100" depending on the run. The
+// collision is now a deterministic parse error.
+func TestParseRejectsCaseDuplicateTierKeys(t *testing.T) {
+	wantParseErr(t, `
+root:
+  id: dup
+  value: 10
+  tiers: [opus]
+  est_tokens:
+    opus: 100
+    OPUS: 900
+`, `names tier "opus" twice`)
+
+	// One differently-cased spelling is unambiguous and still parses.
+	if got := mustParse(t, `
+root:
+  id: mixed-case
+  value: 10
+  tiers: [opus]
+  est_tokens:
+    Opus: 700
+`).EstAt(tier.Opus); got != 700 {
+		t.Fatalf("EstAt(opus) = %d, want 700 from the single mixed-case key", got)
+	}
+}

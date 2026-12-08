@@ -12,9 +12,13 @@
 package policy
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
+	"strings"
 
 	"github.com/SuperMarioYL/tokensched/internal/budget"
 	"github.com/SuperMarioYL/tokensched/internal/schedule"
@@ -38,13 +42,34 @@ type Policy struct {
 	PreferDownTier bool
 }
 
-// yamlPolicy is the on-disk shape. Only the `preemption` block is consumed; the
-// rest of policy.example.yaml (budget, strategy, tiers) is ignored here.
+// StrategyValuePerToken is the only budget-distribution strategy this release
+// implements. A policy file may name it explicitly or leave `strategy` out; any
+// other value is rejected rather than silently falling back to this one.
+const StrategyValuePerToken = "value-per-token"
+
+// yamlPolicy is the on-disk shape. Only the `preemption` block changes
+// scheduling; budget, strategy and tiers are the documented reference shape.
+// They are decoded (with unknown fields rejected) so a misspelled key cannot
+// silently drop a restriction, but their values are not applied at runtime —
+// the CLI takes the budget from --budget and the tier coefficients are compiled
+// into internal/tier.
 type yamlPolicy struct {
-	Preemption struct {
-		PreferDownTier    *bool    `yaml:"prefer_downtier"`
-		PreemptBelowValue *float64 `yaml:"preempt_below_value"`
-	} `yaml:"preemption"`
+	Budget     *int                `yaml:"budget"`
+	Strategy   string              `yaml:"strategy"`
+	Tiers      map[string]yamlTier `yaml:"tiers"`
+	Preemption yamlPreemption      `yaml:"preemption"`
+}
+
+// yamlPreemption is the block the scheduler actually honours.
+type yamlPreemption struct {
+	PreferDownTier    *bool    `yaml:"prefer_downtier"`
+	PreemptBelowValue *float64 `yaml:"preempt_below_value"`
+}
+
+// yamlTier is the documented per-tier coefficient shape (reference only).
+type yamlTier struct {
+	CostMult *float64 `yaml:"cost_mult"`
+	CapMult  *float64 `yaml:"cap_mult"`
 }
 
 // Default returns the policy equivalent to today's no-policy behaviour: no
@@ -67,12 +92,21 @@ func LoadFile(path string) (Policy, error) {
 }
 
 // Parse decodes a Policy from raw YAML bytes. A missing `preemption` block is
-// not an error — it yields the Default policy. A malformed document, or a
-// negative preempt_below_value, is an error.
+// not an error — it yields the Default policy. A malformed document, an unknown
+// key, an unsupported strategy, or a negative/non-finite preempt_below_value is
+// an error.
 func Parse(data []byte) (Policy, error) {
 	var doc yamlPolicy
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return Policy{}, fmt.Errorf("parse yaml: %w", err)
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	// Unknown keys (e.g. a misspelled preempt_below_val) used to be dropped,
+	// silently disabling the value floor the file appeared to declare (v0.11.0).
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+		return Policy{}, err
+	}
+
+	if strategy := strings.TrimSpace(doc.Strategy); strategy != "" && strategy != StrategyValuePerToken {
+		return Policy{}, fmt.Errorf("strategy %q is not supported (want %q)", doc.Strategy, StrategyValuePerToken)
 	}
 
 	p := Default()

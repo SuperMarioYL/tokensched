@@ -179,3 +179,41 @@ func TestScheduleOptions_WiresPreferDownTier(t *testing.T) {
 		t.Fatalf("threshold policy should forward a non-nil hook")
 	}
 }
+
+// TestParse_RejectsUnknownPreemptionKey is the regression test for
+// fix-policy-fails-open: Parse ignored every key it did not model, so a
+// misspelled `preempt_below_val` (missing "ue") parsed cleanly and the value
+// floor the file appeared to declare was silently absent — `run --json` reported
+// preempt_below_value 0 / active false while the user believed the floor was on.
+func TestParse_RejectsUnknownPreemptionKey(t *testing.T) {
+	_, err := Parse([]byte("preemption:\n  preempt_below_val: 50\n"))
+	if err == nil {
+		t.Fatal("Parse(misspelled preempt_below_val) = nil error, want an unknown-field error")
+	}
+	if !strings.Contains(err.Error(), "preempt_below_val") {
+		t.Fatalf("error %q should name the unknown key", err.Error())
+	}
+	// The correctly spelled knob still works.
+	if p := mustParse(t, "preemption:\n  preempt_below_value: 50\n"); p.PreemptBelowValue != 50 {
+		t.Fatalf("preempt_below_value = %g, want 50", p.PreemptBelowValue)
+	}
+}
+
+// TestParse_RejectsUnsupportedStrategy: `strategy` was never modelled, so a file
+// asking for a different distribution strategy ran value-per-token anyway and
+// reported success. Only the documented value is accepted.
+func TestParse_RejectsUnsupportedStrategy(t *testing.T) {
+	_, err := Parse([]byte("strategy: fifo\n"))
+	if err == nil {
+		t.Fatal("Parse(strategy: fifo) = nil error, want an unsupported-strategy error")
+	}
+	if !strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("error %q should say the strategy is not supported", err.Error())
+	}
+	// The documented strategy and an absent strategy both remain valid.
+	for _, y := range []string{"strategy: value-per-token\n", ""} {
+		if _, err := Parse([]byte(y)); err != nil {
+			t.Fatalf("Parse(%q) unexpected error: %v", y, err)
+		}
+	}
+}

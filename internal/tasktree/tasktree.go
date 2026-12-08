@@ -5,7 +5,10 @@
 package tasktree
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"sort"
@@ -62,12 +65,21 @@ func LoadFile(path string) (*Task, error) {
 // Parse decodes a task tree from raw YAML bytes and validates it.
 func Parse(data []byte) (*Task, error) {
 	var doc yamlTree
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse yaml: %w", err)
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	// Unknown keys are input errors, not free-form metadata: silently dropping a
+	// misspelled `est_token` made a 50k-token task look like zero-cost free
+	// work and the run reported that invented plan confidently (v0.11.0).
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
 	}
 
 	var root *Task
 	switch {
+	case doc.Root != nil && len(doc.Tasks) > 0:
+		// Both roots are spelled out; guessing one would silently drop the
+		// other half of the tree the user declared (v0.11.0).
+		return nil, fmt.Errorf("ambiguous tree: declare either `root:` or `tasks:`, not both")
 	case doc.Root != nil:
 		t, err := convert(doc.Root)
 		if err != nil {
@@ -195,6 +207,12 @@ func decodeEstTokens(yt *yamlTask, tiers []tier.Tier) (map[tier.Tier]int, error)
 		for _, tr := range tiers {
 			names = append(names, tr.String())
 		}
+		// Tier names are case-insensitive (tier.Parse lowercases them), so two
+		// mapping keys that differ only in case resolve to the same tier and
+		// used to overwrite each other in raw-map iteration order — the same
+		// file produced a different estimate per run (v0.11.0). Reject the
+		// collision instead of letting map order pick the winner.
+		source := make(map[tier.Tier]string, len(raw))
 		for name, v := range raw {
 			tr, err := tier.Parse(name)
 			if err != nil {
@@ -203,6 +221,10 @@ func decodeEstTokens(yt *yamlTask, tiers []tier.Tier) (map[tier.Tier]int, error)
 			if !allowed[tr] {
 				return nil, fmt.Errorf("task %q: est_tokens tier %q is not in the eligible tiers [%s]", yt.ID, tr, strings.Join(names, ", "))
 			}
+			if prev, dup := source[tr]; dup {
+				return nil, fmt.Errorf("task %q: est_tokens names tier %q twice (%q and %q); tier names are case-insensitive", yt.ID, tr, prev, name)
+			}
+			source[tr] = name
 			out[tr] = v
 		}
 		// Fill any eligible tier missing from the map by scaling from the

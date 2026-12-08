@@ -182,3 +182,41 @@ func changelogHeadVersion(data []byte) string {
 	}
 	return ""
 }
+
+// TestDemoTapeUsesRealSubcommands guards the recorded demo against drift from the
+// CLI. docs/demo.tape recorded `tokensched schedule ...`, but the root command
+// has only plan/run/version, so the demo gif rendered by .github/workflows/demo.yml
+// on every tag captured `error: unknown command "schedule" for "tokensched"`.
+// Every recorded `tokensched <sub>` line must name a real subcommand.
+func TestDemoTapeUsesRealSubcommands(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/demo.tape")
+	if err != nil {
+		t.Fatalf("read docs/demo.tape: %v", err)
+	}
+	known := map[string]bool{}
+	for _, c := range newRootCmd().Commands() {
+		known[c.Name()] = true
+	}
+	checked := 0
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "Type ") {
+			continue
+		}
+		typed := strings.TrimSpace(strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "Type ")), `"`))
+		if !strings.HasPrefix(typed, "tokensched ") {
+			continue
+		}
+		fields := strings.Fields(typed)
+		if len(fields) < 2 || strings.HasPrefix(fields[1], "-") {
+			continue
+		}
+		checked++
+		if !known[fields[1]] {
+			t.Errorf("docs/demo.tape records unknown subcommand %q (known: plan, run, version)", fields[1])
+		}
+	}
+	if checked == 0 {
+		t.Fatal("docs/demo.tape records no `tokensched <subcommand>` lines; the guard verified nothing")
+	}
+}

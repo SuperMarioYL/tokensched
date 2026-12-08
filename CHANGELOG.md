@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-09
+
+### Fixed
+
+- **A misspelled task-tree key is a parse error instead of free work.**
+  `tasktree.Parse` (internal/tasktree/tasktree.go) decoded with a plain
+  `yaml.Unmarshal`, so any key the loader did not model was silently dropped: a
+  leaf spelling its cost `est_token: 50000` parsed as a zero-cost task, and `run`
+  reported `fits on opus at 0 tok (v/tok=inf); kept` with a confident realised
+  value, zero spend, and "naive plan fits — headroom 200k tokens". The tree is now
+  decoded with `KnownFields(true)` so an unknown field is an error naming the
+  line. A file that declares both `root:` and `tasks:` — previously planned as the
+  root with the entire `tasks:` forest silently dropped — is rejected as
+  ambiguous (`internal/tasktree/tasktree_test.go`).
+
+- **Case-duplicate `est_tokens` keys are rejected instead of flipping the
+  estimate per run.** Tier names are case-insensitive (`tier.Parse` lowercases
+  them), so `est_tokens: {opus: 100, OPUS: 900}` resolved both keys to Opus and
+  the raw-map iteration order picked the winner: the same file printed a naive
+  demand of `900` tokens on seven runs and `100` on the eighth. `decodeEstTokens`
+  now tracks the source spelling per resolved tier and fails with an error naming
+  both keys (`internal/tasktree/tasktree_test.go`).
+
+- **A policy file no longer fails open on an unknown key or an unsupported
+  strategy.** `policy.Parse` (internal/policy/policy.go) modelled only the
+  `preemption` block and ignored every other key, so `preempt_below_val: 50`
+  (missing "ue") parsed cleanly and the value floor was silently absent —
+  `run --json` reported `preempt_below_value: 0, active: false` while the user
+  believed the floor was on. The documented `strategy` knob was never read:
+  `strategy: fifo` ran value-per-token anyway. Policy files are now decoded with
+  `KnownFields(true)` over the documented shape (budget, strategy, preemption,
+  tiers; the reference-only values stay unapplied as the file states), and any
+  `strategy` other than `value-per-token` is rejected
+  (`internal/policy/policy_test.go`; policy.example.yaml now says which keys are
+  reference-only and that unknown keys are errors).
+
+- **The recorded demo runs a command that exists.** `docs/demo.tape` typed
+  `tokensched schedule ...`, but the CLI has only `plan`, `run` and `version`, so
+  the gif rendered by `.github/workflows/demo.yml` on every tag captured
+  `error: unknown command "schedule" for "tokensched"`. The tape now records
+  `tokensched run ...`, and a test reads the tape and fails if any recorded
+  `tokensched <sub>` line names an unknown subcommand
+  (`cmd/tokensched/main_test.go`).
+
 ## [0.10.0] - 2026-11-02
 
 ### Fixed
@@ -269,7 +313,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tier` cost/capability coefficients — so the allocator can be vendored into an
   agent harness.
 
+[0.11.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.11.0
+[0.10.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.10.0
+[0.9.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.9.0
+[0.8.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.8.0
+[0.7.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.7.0
 [0.6.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.6.0
+[0.5.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.5.0
 [0.4.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.4.0
 [0.3.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.3.0
 [0.2.0]: https://github.com/SuperMarioYL/tokensched/releases/tag/v0.2.0
